@@ -1,11 +1,12 @@
 "use client";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import { Scramble } from "./Scramble";
 import { FlightScene } from "./three";
 import { Icon } from "./Icon";
+import { MAIL } from "./Nav";
 import { HeroHotspots } from "./HeroHotspots";
 import { CHAPTERS, chapterAt, flight } from "./three/flight";
 
@@ -136,6 +137,19 @@ export function Hero() {
     const y = el.offsetTop + REST_FWD[k] * (el.offsetHeight - window.innerHeight);
     const l = window.__lenis; if (l) l.scrollTo(y, { duration: 1.6 }); else window.scrollTo(0, y);
   };
+  // Sprünge zu Kapiteln: aus dem Menü (Ereignis) und von Buttons mit data-goto
+  useEffect(() => {
+    const onGoto = (e: Event) => goto((e as CustomEvent<number>).detail);
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement).closest<HTMLElement>("[data-goto]");
+      if (!a) return;
+      e.preventDefault(); goto(Number(a.dataset.goto));
+    };
+    const el = wrap.current;
+    window.addEventListener("vonumo:goto", onGoto);
+    el?.addEventListener("click", onClick);
+    return () => { window.removeEventListener("vonumo:goto", onGoto); el?.removeEventListener("click", onClick); };
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <section ref={wrap} id="top" aria-label="Einleitung" className="relative h-[800svh]">
@@ -156,8 +170,8 @@ export function Hero() {
             </h1>
             <p data-up className="mt-4 max-w-[26rem] text-[13px] leading-relaxed text-fg/75 sm:mt-5 sm:text-[15px]">Das digitale Studio für Web Design, Software-Entwicklung und KI-Lösungen für ambitionierte Unternehmen.</p>
             <div data-up className="pointer-events-auto mt-5 flex flex-wrap gap-2 sm:mt-7">
-              <a href="#termin" className="btn btn-solid" data-scramble-host><Scramble text="Projekt starten" hover onView={false} /><Arrow /></a>
-              <a href="#leistungen" className="btn" data-scramble-host><Scramble text="Leistungen entdecken" hover onView={false} /><Arrow /></a>
+              <a href={MAIL} className="btn btn-solid" data-scramble-host><Scramble text="Projekt starten" hover onView={false} /><Arrow /></a>
+              <a href="#top" data-goto="4" className="btn" data-scramble-host><Scramble text="Leistungen entdecken" hover onView={false} /><Arrow /></a>
             </div>
           </div>
           <ul data-up className="absolute bottom-8 left-6 hidden w-[min(46rem,52%)] grid-cols-4 divide-x divide-line-2 text-center text-[12px] leading-snug text-fg/85 md:grid">
@@ -187,8 +201,8 @@ export function Hero() {
             </h2>
             <p data-up className="mt-4 max-w-[24rem] text-[13px] leading-relaxed text-fg/75 sm:text-[15px]">Websites, Interfaces und KI-Lösungen, die nicht nur gut aussehen, sondern messbar Ergebnisse liefern.</p>
             <div data-up className="pointer-events-auto mt-6 flex flex-wrap gap-2">
-              <a href="#leistungen" className="btn btn-solid" data-scramble-host><Scramble text="Leistungen ansehen" hover onView={false} /><Arrow /></a>
-              <a href="#arbeiten" className="btn" data-scramble-host><Scramble text="Projekte entdecken" hover onView={false} /><Arrow /></a>
+              <a href="#top" data-goto="4" className="btn btn-solid" data-scramble-host><Scramble text="Leistungen ansehen" hover onView={false} /><Arrow /></a>
+              <a href="#top" data-goto="3" className="btn" data-scramble-host><Scramble text="Im Studio" hover onView={false} /><Arrow /></a>
             </div>
           </div>
           <ul data-up className="absolute bottom-8 left-4 hidden gap-2 sm:left-6 md:flex">
@@ -221,7 +235,7 @@ export function Hero() {
             <p data-up className="mt-4 hidden text-[13px] leading-relaxed text-fg/75 sm:block sm:text-[14px]">Wir konzipieren, gestalten und entwickeln hochwertige Websites, Plattformen und KI-Systeme – individuell, performant und zukunftssicher.</p>
             <ul data-up className="pointer-events-auto mt-6 hidden w-[17rem] space-y-2 md:block">
               {[["bars", "Web Design & UX"], ["code", "Software-Entwicklung"], ["spark", "KI-Lösungen"], ["bars", "Trading & Analytics"]].map(([i, t]) => (
-                <li key={t}><a href="#leistungen" className="hud group flex items-center gap-3 px-4 py-3 text-[13px] text-fg/90 transition-colors hover:border-a2 hover:text-fg"><Icon name={i} size={16} />{t}<span aria-hidden="true" className="ml-auto transition-transform group-hover:translate-x-1">→</span></a></li>
+                <li key={t}><a href={MAIL} className="hud group flex items-center gap-3 px-4 py-3 text-[13px] text-fg/90 transition-colors hover:border-a2 hover:text-fg"><Icon name={i} size={16} />{t}<span aria-hidden="true" className="ml-auto transition-transform group-hover:translate-x-1">→</span></a></li>
               ))}
             </ul>
           </div>
@@ -237,8 +251,8 @@ export function Hero() {
             </h2>
             <p data-up className="mt-4 max-w-[30rem] text-[13px] leading-relaxed text-fg/75 sm:text-[14px]">Websites, Software, KI-Systeme und datengetriebene Plattformen – integriert, skalierbar und mit messbarem Impact.</p>
             <div data-up className="pointer-events-auto mt-6 flex flex-wrap gap-2">
-              <a href="#termin" className="btn btn-solid" data-scramble-host><Scramble text="Projekt starten" hover onView={false} /><Arrow /></a>
-              <a href="#termin" className="btn" data-scramble-host><Scramble text="Strategie-Gespräch buchen" hover onView={false} /><Arrow /></a>
+              <a href={MAIL} className="btn btn-solid" data-scramble-host><Scramble text="Projekt starten" hover onView={false} /><Arrow /></a>
+              <a href={MAIL} className="btn" data-scramble-host><Scramble text="Strategie-Gespräch buchen" hover onView={false} /><Arrow /></a>
             </div>
           </div>
           {/* Fakten statt erfundener Kennzahlen – alles Zusagen aus unseren Leistungen */}

@@ -1,7 +1,7 @@
 "use client";
 import { Canvas, useThree } from "@react-three/fiber";
-import { PerformanceMonitor, View } from "@react-three/drei";
-import { useEffect, useState } from "react";
+import { View } from "@react-three/drei";
+import { useEffect } from "react";
 
 function Pause() {
   const { setFrameloop } = useThree();
@@ -28,14 +28,14 @@ export default function Stage() {
   const params = w ? new URLSearchParams(w.location.search) : null;
   const forced = Number(params?.get("dpr")) || 0;
   const capture = params?.get("capture") === "reel";
-  const [min, max] = mobile ? [1, Math.min(native, 1.5)] : [1, Math.min(native, 1.8)];
+  const [, max] = mobile ? [1, Math.min(native, 1.5)] : [1, Math.min(native, 1.8)];
   const fixed = forced || (capture ? 1.5 : 0);
-  const [dpr, setDpr] = useState(fixed || max);
+  const dpr = fixed || max;
   return (
     <Canvas
       className="!fixed !inset-0 !z-0 !pointer-events-none"
       dpr={dpr}
-      gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
+      gl={{ antialias: false, alpha: true, powerPreference: "high-performance" }}
       eventSource={typeof document !== "undefined" ? document.body : undefined}
       onCreated={({ gl }) => {
         gl.toneMappingExposure = 1.1;
@@ -46,12 +46,7 @@ export default function Stage() {
         });
       }}
     >
-      {!fixed && <PerformanceMonitor
-        bounds={(refresh) => (refresh > 90 ? [55, 110] : [45, 58])}
-        flipflops={4}
-        onChange={({ factor }) => setDpr(Math.round((min + (max - min) * factor) * 10) / 10)}
-        onFallback={() => setDpr(min)}
-      />}
+      {/* Auflösung regelt der Hero selbst (FlightScene: dynamische Puffergröße) – kein Größenwechsel der Leinwand */}
       <View.Port />
       <Pause />
     </Canvas>

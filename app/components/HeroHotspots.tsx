@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { MAIL } from "./Nav";
 import { flight, hero, heroProject } from "./three/flight";
 
 /**
@@ -35,8 +36,8 @@ export function HeroHotspots() {
         const q = heroProject(...s.p);
         // hinter der Kamera oder außerhalb des Bildes → ausblenden
         const inView = !!q && q[0] > 12 && q[0] < hero.w - 12 && q[1] > 60 && q[1] < hero.h - 12;
-        el.style.opacity = inView ? "1" : "0";
-        el.style.pointerEvents = inView ? "" : "none";
+        const o = inView ? "1" : "0";
+        if (el.style.opacity !== o) { el.style.opacity = o; el.style.pointerEvents = inView ? "" : "none"; }
         if (q) el.style.transform = `translate3d(${q[0]}px, ${q[1]}px, 0)`;
       });
       raf = requestAnimationFrame(tick);
@@ -66,11 +67,11 @@ export function HeroHotspots() {
               <span className="hotspot-label" aria-hidden="true">{s.cta}</span>
             </button>
             {on && (
-              <div role="dialog" aria-label={s.title} className={`pointer-events-auto absolute top-4 hidden w-[min(17rem,72vw)] md:block animate-[rise_.5s_cubic-bezier(.16,1,.3,1)] border border-white/15 bg-ink/80 p-4 backdrop-blur-md ${flip ? "right-4" : "left-4"}`}>
+              <div role="dialog" aria-label={s.title} className={`pointer-events-auto absolute top-4 hidden w-[min(17rem,72vw)] md:block animate-[rise_.5s_cubic-bezier(.16,1,.3,1)] border border-white/15 bg-ink/92 p-4 ${flip ? "right-4" : "left-4"}`}>
                 <p className="label text-a2">{s.cta}</p>
                 <p className="mt-2 text-[18px] font-light leading-tight">{s.title}</p>
                 <p className="mt-2 text-[13px] leading-relaxed text-fg/70">{s.text}</p>
-                <a href={s.href} className="btn mt-3 !py-1.5 !text-[11px]" onClick={() => setOpen(null)}>Ansehen <span aria-hidden="true">→</span></a>
+                <a href={`${MAIL}%20–%20${encodeURIComponent(s.cta)}`} className="btn mt-3 !py-1.5 !text-[11px]" onClick={() => setOpen(null)}>Anfragen <span aria-hidden="true">→</span></a>
               </div>
             )}
           </div>
@@ -78,14 +79,14 @@ export function HeroHotspots() {
       })}
       {/* Schmale Bildschirme: Karte unten statt neben dem Punkt (kein Abschneiden am Rand) */}
       {open !== null && (
-        <div role="dialog" aria-label={SPOTS[open].title} className="pointer-events-auto absolute inset-x-4 bottom-16 animate-[rise_.5s_cubic-bezier(.16,1,.3,1)] border border-white/15 bg-ink/85 p-4 backdrop-blur-md md:hidden">
+        <div role="dialog" aria-label={SPOTS[open].title} className="pointer-events-auto absolute inset-x-4 bottom-16 animate-[rise_.5s_cubic-bezier(.16,1,.3,1)] border border-white/15 bg-ink/92 p-4 md:hidden">
           <div className="flex items-start justify-between gap-3">
             <p className="label text-a2">{SPOTS[open].cta}</p>
             <button type="button" onClick={() => setOpen(null)} className="label -m-2 p-2 text-fg" aria-label="Schließen">✕</button>
           </div>
           <p className="mt-1 text-[18px] font-light leading-tight">{SPOTS[open].title}</p>
           <p className="mt-2 text-[13px] leading-relaxed text-fg/70">{SPOTS[open].text}</p>
-          <a href={SPOTS[open].href} className="btn mt-3 !py-1.5 !text-[11px]" onClick={() => setOpen(null)}>Ansehen <span aria-hidden="true">→</span></a>
+          <a href={`${MAIL}%20–%20${encodeURIComponent(SPOTS[open].cta)}`} className="btn mt-3 !py-1.5 !text-[11px]" onClick={() => setOpen(null)}>Anfragen <span aria-hidden="true">→</span></a>
         </div>
       )}
     </div>

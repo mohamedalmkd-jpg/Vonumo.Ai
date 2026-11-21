@@ -45,11 +45,11 @@ export function Cursor() {
   }, []);
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[90] hidden mix-blend-difference [@media(pointer:fine)]:block">
-      <div ref={box} className="fixed left-0 top-0 h-[22px] w-[22px] border border-white opacity-0">
+    <div aria-hidden="true" className="pointer-events-none fixed left-0 top-0 z-[90] hidden h-0 w-0 [@media(pointer:fine)]:block">
+      <div ref={box} className="fixed left-0 top-0 h-[22px] w-[22px] border border-white opacity-0 mix-blend-difference">
         <span ref={coord} className="absolute left-full top-full ml-1 mt-1 whitespace-nowrap text-[9px] tracking-widest text-white/70" />
       </div>
-      <div ref={dot} className="fixed left-0 top-0 h-[4px] w-[4px] bg-white opacity-0" />
+      <div ref={dot} className="fixed left-0 top-0 h-[4px] w-[4px] bg-white opacity-0 mix-blend-difference" />
     </div>
   );
 }
