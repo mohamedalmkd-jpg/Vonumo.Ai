@@ -187,7 +187,9 @@ export function useDemoScreen(kind: DemoKind, start: number, len = 0.03) {
     if (!flight.visible) return;
     const b = bootAt(flight.p, start, len);
     const t = flight.time;
-    if (b === st.boot && (b === 0 || t - st.last < 0.05)) return;
+    // außen (Bildschirme klein hinter Glas) 6 Bilder/s, innen 20 Bilder/s
+    const every = flight.p < 0.5 ? 0.16 : 0.05;
+    if (b === st.boot && (b === 0 || t - st.last < every)) return;
     st.boot = b; st.last = t;
     const x = st.x;
     if (b <= 0) { x.fillStyle = "#010103"; x.fillRect(0, 0, W, H); }

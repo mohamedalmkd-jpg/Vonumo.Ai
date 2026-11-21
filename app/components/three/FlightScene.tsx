@@ -4,7 +4,7 @@ import { View } from "@react-three/drei";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { applyHdri, pointer } from "./env";
 import { setMaxAnisotropy } from "./pbr";
@@ -106,8 +106,8 @@ const FRAG = `
       // Bewegungsunschärfe nur während der Kamerafahrt
       col = vec3(0.); float tot = 0.;
       float j = hash(gl_FragCoord.xy + uTime);
-      for (int i = 0; i < 14; i++) {
-        float t = (float(i) + j) / 14.;
+      for (int i = 0; i < 8; i++) {
+        float t = (float(i) + j) / 8.;
         float w = 1. - t * 0.5;
         vec2 uv = vUv - dir * t * k;
         col += vec3(texture2D(tMap, uv + dir * k * 0.012).r, texture2D(tMap, uv).g, texture2D(tMap, uv - dir * k * 0.012).b) * w;
@@ -123,24 +123,51 @@ const FRAG = `
   }`;
 
 function Flight() {
-  const { gl, size, viewport } = useThree();
+  const { gl, size } = useThree();
   const mobile = size.width < 768;
   const portrait = size.height > size.width;
   const [scene] = useState(() => new THREE.Scene());
   const cam = useMemo(() => new THREE.PerspectiveCamera(40, 1, 0.1, 3000), []);
-  // Szene → (MSAA) → Bloom; Ergebnis liest die Unschärfe-Fläche als Textur
+  // Szene → (MSAA) → Bloom; Ergebnis liest die Unschärfe-Fläche als Textur.
+  // Einmal gebaut; Größe nur per setSize (kein Neuaufbau = kein Ruckler beim Anpassen der Auflösung).
   const composer = useMemo(() => {
-    const w = Math.max(2, Math.round(size.width * viewport.dpr)), h = Math.max(2, Math.round(size.height * viewport.dpr));
     // 4×MSAA auch auf dem Telefon (auf Kachel-GPUs fast kostenlos) → glatte Kanten ohne höhere Pixeldichte
-    const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: Math.min(4, gl.capabilities.maxSamples) });
+    const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: Math.min(4, gl.capabilities.maxSamples) });
     const c = new EffectComposer(gl, rt);
+    c.setPixelRatio(1);
     c.renderToScreen = false;
     c.addPass(new RenderPass(scene, cam));
     // Bloom zurückhaltend: nur echte Lichtquellen (Schwelle 1,0) glühen, Details bleiben lesbar
-    c.addPass(new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), mobile ? 0.16 : 0.3, 0.35, 1.0));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), mobile ? 0.16 : 0.3, 0.35, 1.0);
+    // Bloom ist weich – Viertel- statt halbe Auflösung spart ~75 % seiner Kosten ohne sichtbaren Unterschied
+    const setBloom = bloom.setSize.bind(bloom);
+    bloom.setSize = (w: number, h: number) => setBloom(Math.max(2, Math.round(w / 2)), Math.max(2, Math.round(h / 2)));
+    c.addPass(bloom);
     return c;
-  }, [gl, scene, cam, size.width, size.height, viewport.dpr, mobile]);
+  }, [gl, scene, cam, mobile]);
   useEffect(() => () => composer.dispose(), [composer]);
+
+  /*
+   * Dynamische Auflösung: misst die Bildzeit laufend und skaliert NUR den Hero-Puffer (Ziel 90 fps, bzw. die
+   * Bildwiederholrate des Displays, wenn sie darunter liegt). Untergrenze: 1 Renderpixel pro CSS-Pixel.
+   */
+  const perf = useMemo(() => ({ scale: 1, acc: 0, n: 0, best: 1 / 60, w: 0, h: 0 }), []);
+  const maxDpr = Math.min(typeof window !== "undefined" ? window.devicePixelRatio : 1, mobile ? 1.5 : 1.8);
+  const fixedDpr = typeof window !== "undefined" && (Number(new URLSearchParams(window.location.search).get("dpr")) || 0);
+  const applySize = () => {
+    const d = (fixedDpr || maxDpr) * (fixedDpr ? 1 : perf.scale);
+    const w = Math.max(2, Math.round(size.width * d)), h = Math.max(2, Math.round(size.height * d));
+    if (w === perf.w && h === perf.h) return;
+    perf.w = w; perf.h = h; composer.setSize(w, h);
+  };
+  useEffect(applySize, [composer, size.width, size.height, maxDpr, fixedDpr]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    // Schatten: Licht und Architektur stehen still → Schattenkarte nur gelegentlich neu (statt jedes Bild)
+    const prev = gl.shadowMap.autoUpdate;
+    gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true;
+    return () => { gl.shadowMap.autoUpdate = prev; };
+  }, [gl]);
+  const frame = useRef(0);
   const mat = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false,
     uniforms: { tMap: { value: null }, uBlur: { value: 0 }, uTime: { value: 0 }, uFade: { value: 0 }, uCenter: { value: new THREE.Vector2(0.5, 0.5) }, uAspect: { value: 1 } },
@@ -169,6 +196,22 @@ function Flight() {
   const capture = useMemo(isCapture, []);
   useFrame((state, dtRaw) => {
     const dt = Math.min(dtRaw, 1 / 20);
+    // Schattenkarte: in den ersten Sekunden öfter (Modelle laden nach), danach alle 30 Bilder
+    frame.current++;
+    if (frame.current % (frame.current < 240 ? 10 : 30) === 0) gl.shadowMap.needsUpdate = true;
+    // Bildzeit messen → Auflösung anpassen (alle ~0,6 s, sanft)
+    if (!fixedDpr && flight.visible && dtRaw > 0 && dtRaw < 0.5) {
+      perf.best = Math.min(perf.best * 1.002, dtRaw);          // kürzeste Bildzeit ≈ Takt des Displays
+      perf.acc += dtRaw; perf.n++;
+      if (perf.acc > 0.6) {
+        const avg = perf.acc / perf.n, target = Math.max(1 / 90, perf.best) * 1.08;
+        const minScale = 1 / maxDpr;
+        if (avg > target * 1.1) perf.scale = Math.max(minScale, perf.scale - 0.1);
+        else if (avg < target && perf.scale < 1) perf.scale = Math.min(1, perf.scale + 0.05);
+        perf.acc = 0; perf.n = 0;
+        applySize();
+      }
+    }
     if (capture) {
       const T = (window as unknown as { __reelT?: number }).__reelT ?? 0;
       flight.time = T * REEL_SECONDS; flight.visible = true; st.intro = 1;
@@ -220,7 +263,11 @@ function Flight() {
     if (!flight.visible) return;
     const scissor = gl.getScissorTest();
     gl.setScissorTest(false);
+    // QA-Zähler (scripts/fidelity-audit.cjs, window.__heroStats): Draw Calls und Dreiecke pro Bild im Hero
+    const auto = gl.info.autoReset; gl.info.autoReset = false; gl.info.reset();
     composer.render(dt);
+    (window as unknown as { __heroStats?: object }).__heroStats = { calls: gl.info.render.calls, triangles: gl.info.render.triangles, scale: perf.scale, w: perf.w, h: perf.h };
+    gl.info.autoReset = auto;
     mat.uniforms.tMap.value = composer.readBuffer.texture;
     gl.setRenderTarget(null);
     gl.setScissorTest(scissor);

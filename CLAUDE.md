@@ -100,6 +100,7 @@ We build premium, cinematic, highly interactive websites. Quality target = the o
 ## Performance budget
 - 60fps on desktop, stable ≥45fps on recent iPhone. DPR adaptive between 1 and the cap (mobile ≤1.5, desktop ≤1.8), never below 1 CSS pixel. The hero render target uses 4×MSAA on all devices (cheap on Apple tile GPUs) instead of rendering at 3×. `?dpr=1.5` forces a fixed DPR for QA close-ups.
 - Pause rendering when tab hidden (already done) and when the 3D object is off‑screen / invisible.
+- Hero performance (2026-11-21, owner target 90 fps): the hero composer is built once and resized via `setSize`; a frame-time controller in `FlightScene.tsx` scales only the hero buffer (target 90 fps or the display rate, floor = 1 render px per CSS px). Shadow map: `autoUpdate=false`, refreshed every 30 frames. Wet-floor reflector at 512 px and hidden inside (`flight.p ≥ 0.56`). Bloom at quarter resolution. Screens redraw at 6 fps outside, 20 fps inside. Terrain mesh step 2 (desktop) / 3 (mobile). Models: keep each ≤ ~20k triangles (simplify with `npx @gltf-transform/cli weld` + `simplify --ratio 0.25 --error 0.01`). QA: `window.__heroStats` = draw calls / triangles / scale per hero frame. Budget: ≤ 250 draw calls, ≤ 250k triangles.
 - Animate only `transform`/`opacity` in DOM; avoid animating layout, `filter` on large areas, or `backdrop-filter` during scroll.
 - Lazy‑load three.js (`next/dynamic`, `ssr:false`); no blocking assets above the fold; compress any new textures/models (KTX2/Draco/meshopt).
 

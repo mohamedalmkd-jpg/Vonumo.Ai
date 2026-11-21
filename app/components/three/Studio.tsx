@@ -124,7 +124,7 @@ function Peaks({ mobile }: { mobile: boolean }) {
     let alive = true;
     loadHeights().then(({ data, cols, rows }) => {
       if (!alive) return;
-      const step = mobile ? 2 : 1, gx = Math.floor((cols - 1) / step), gz = Math.floor((rows - 1) / step);
+      const step = mobile ? 3 : 2, gx = Math.floor((cols - 1) / step), gz = Math.floor((rows - 1) / step);
       const depth = DEM.w * (rows / cols); // gleicher Maßstab in x und z (≈0,046 Einheiten pro Meter)
       const g = new THREE.PlaneGeometry(DEM.w, depth, gx, gz);
       g.rotateX(-Math.PI / 2);
@@ -212,15 +212,20 @@ function Plaza({ mobile }: { mobile: boolean }) {
   // nasser, glatter Beton ohne Fugen (Referenz) – Poly-Haven-Normalen/Rauheit geben feine Unruhe in der Spiegelung
   const t = useMemo(() => pbrSet("floor", ["nor", "rough"], [45, 45]), []);
   const [on, setOn] = useState(true);
-  useFrame(() => { if (flight.visible !== on) setOn(flight.visible); });
+  const mirror = useRef<THREE.Mesh>(null);
+  useFrame(() => {
+    if (flight.visible !== on) setOn(flight.visible);
+    // Spiegelung kostet einen zweiten Szenen-Durchlauf: im Innenraum ist der Vorplatz nicht im Bild → aus
+    if (mirror.current) mirror.current.visible = flight.p < 0.56;
+  });
   return (
     <group>
-      <mesh rotation-x={-Math.PI / 2} position-y={0} receiveShadow>
+      <mesh ref={mirror} rotation-x={-Math.PI / 2} position-y={0} receiveShadow>
         <planeGeometry args={[150, 150]} />
         {mobile || !on ? (
           <meshStandardMaterial {...t} color="#0b0d14" roughness={0.42} metalness={0.5} normalScale={new THREE.Vector2(0.25, 0.25)} envMapIntensity={0.45} />
         ) : (
-          <MeshReflectorMaterial resolution={1024} mirror={1} mixBlur={0.25} mixStrength={55} mixContrast={1.3} blur={[110, 30]} depthScale={0}
+          <MeshReflectorMaterial resolution={512} mirror={1} mixBlur={0.25} mixStrength={55} mixContrast={1.3} blur={[110, 30]} depthScale={0}
             normalMap={t.normalMap} normalScale={new THREE.Vector2(0.18, 0.18)} roughnessMap={t.roughnessMap} roughness={0.18} metalness={0.55} color="#161a26" envMapIntensity={0.45} />
         )}
       </mesh>
@@ -381,14 +386,13 @@ export function Studio({ mobile }: { mobile: boolean }) {
       <pointLight position={[0.6, FLOOR + 1.6, -0.8]} intensity={6} distance={9} decay={2} color="#ffd2a0" />
       {/* Blau wäscht den Marmor von rechts, links bleibt warm (Referenz) */}
       <OutsideLight position={[5.8, 3.4, -3.7]} out={20} inside={6} distance={12} color="#3f6bff" />
-      <OutsideLight position={[1.0, 3.2, 2.2]} out={9} distance={9} color="#4d7bff" />
-      {/* Innenraum leuchtet blau durch die Glasfront (Referenz Kap. 1–2): Rückwand und Decke hell angestrahlt */}
-      <OutsideLight position={[3.6, CEIL - 0.6, -2.2]} out={22} distance={11} color="#3d6dff" />
+            {/* Innenraum leuchtet blau durch die Glasfront (Referenz Kap. 1–2): Rückwand und Decke hell angestrahlt */}
+      <OutsideLight position={[2.6, CEIL - 0.8, 0]} out={28} distance={12} color="#3f6eff" />
       {/* warmes Streiflicht auf der Marmorwand mit dem V (Referenz Kap. 04) */}
       <pointLight position={[0.4, CEIL - 0.5, BACK + 1.0]} intensity={12} distance={6} decay={2} color="#ffd6a8" />
       {/* Innenraum gut lesbar durch das Glas (Referenz): weiche, kühle Grundhelligkeit auf Augenhöhe */}
-      <OutsideLight position={[-1.0, CEIL - 0.9, 0.6]} out={7} inside={4} distance={9} color="#cfdcff" />
-      <OutsideLight position={[4.6, CEIL - 0.9, 0.6]} out={7} inside={4} distance={9} color="#cfdcff" />
+      {/* zwei kühle Deckenlichter zu einem zusammengefasst (weniger Lichtquellen = schneller) */}
+      <OutsideLight position={[1.8, CEIL - 0.9, 0.6]} out={13} inside={7.5} distance={11} color="#cfdcff" />
       <pointLight position={[-3.6, CEIL - 0.9, -1.6]} intensity={12} distance={7} decay={2} color="#ffd2a0" />
 
 
@@ -416,7 +420,7 @@ export function Studio({ mobile }: { mobile: boolean }) {
       <mesh position={[(LEFT + glassL) / 2, FLOOR + H * 0.62, FRONT + 0.26]} material={m.sign}><planeGeometry args={[2.2, 0.55]} /></mesh>
       {/* Rückwand: Marmor */}
       <WallLogo position={[-1.2, FLOOR + 1.85, BACK + 0.185]} />
-      {(mobile ? [3, 6] : [1, 3, 5, 7]).map((i) => {
+      {(mobile ? [3, 6] : [1, 4, 7]).map((i) => {
         const x = LEFT + 0.6 + i * 1.5;
         return (
           <group key={`spot${i}`}>
