@@ -188,8 +188,9 @@ function Flight() {
     scene.fog = new THREE.Fog("#111c44", 300, 2600); // nur leichte Luftperspektive: Gebirge bleibt klar lesbar
     st.reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (isCapture()) document.documentElement.dataset.capture = "";
-    // Shader vorab kompilieren, damit der erste Scroll nicht ruckelt
-    gl.compile(scene, cam);
+    // Shader vorab kompilieren, damit der erste Scroll nicht ruckelt – asynchron (KHR_parallel_shader_compile),
+    // blockiert den Haupt-Thread nicht; ohne Erweiterung fällt three.js auf synchrones Kompilieren zurück
+    gl.compileAsync(scene, cam).catch(() => {});
     return stopHdri;
   }, [gl, scene, cam, st, mobile]);
 

@@ -60,7 +60,7 @@ export function Hero() {
       gsap.set(c, { autoAlpha: 1 });
       const tl = gsap.timeline();
       tls[i] = tl;
-      if (reduce) { gsap.set([q("[data-ln]"), q("[data-eyebrow]"), q("[data-up]")], { clearProps: "all" }); return; }
+      if (reduce) { gsap.set([...q("[data-ln]"), ...q("[data-eyebrow]"), ...q("[data-up]")], { clearProps: "all" }); return; }
       // Zeilen steigen aus ihrer Maske (rückwärts: von oben), Rest folgt ruhig – nur transform/opacity
       tl.fromTo(q("[data-eyebrow]"), { y: 10 * mdir, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.7, ease: "power3.out" })
         .fromTo(q("[data-ln]"), { yPercent: 112 * mdir, rotate: 2 * mdir }, { yPercent: 0, rotate: 0, duration: 1.05, stagger: 0.075, ease: "expo.out" }, 0.05)
@@ -74,7 +74,7 @@ export function Hero() {
       const tl = gsap.timeline({ onComplete: () => { gsap.set(c, { autoAlpha: 0 }); } });
       tls[i] = tl;
       tl.to(q("[data-ln]"), { yPercent: -112 * mdir, duration: 0.38, stagger: 0.03, ease: "power2.in" }, 0)
-        .to([q("[data-eyebrow]"), q("[data-up]")], { autoAlpha: 0, y: -10 * mdir, duration: 0.25, ease: "power2.in" }, 0);
+        .to([...q("[data-eyebrow]"), ...q("[data-up]")], { autoAlpha: 0, y: -10 * mdir, duration: 0.25, ease: "power2.in" }, 0);
     };
     const rail = el.querySelector<HTMLElement>("[data-rail]");
     const navKeys = Array.from(document.querySelectorAll<HTMLElement>("[data-navk]"));
@@ -165,7 +165,7 @@ export function Hero() {
         {/* Echte 3D-Szene: Blender-Pavillon, Innenraum, Bildschirme, V-Skulptur – three/FlightScene.tsx + three/Studio.tsx */}
         <FlightScene className="absolute inset-0" />
         {/* Lesbarkeit: weicher Verlauf hinter dem Text */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgb(4_4_6/0.55),transparent_45%)] md:bg-[linear-gradient(90deg,rgb(4_4_6/0.5),transparent_48%)]" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgb(4_4_6/0.82),rgb(4_4_6/0.55)_38%,transparent_62%)] md:bg-[linear-gradient(90deg,rgb(4_4_6/0.5),transparent_48%)]" />
 
         {/* 01 – Studio (Totale) */}
         <div data-chapter className="invisible absolute inset-0 mx-auto max-w-[1400px] px-4 sm:px-6">

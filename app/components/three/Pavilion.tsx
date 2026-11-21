@@ -14,7 +14,7 @@ import { pbrSet } from "./pbr";
  */
 const URL = "/models/pavilion/pavilion.glb";
 /** Feinabgleich Blender-Watt → Szenenhelligkeit (gegen die Referenz kalibriert). */
-const EXPOSURE = 1.0;
+const EXPOSURE = 2.5;
 
 /*
  * Licht aus Blender Cycles (scripts/blender/bake_lighting.py): direktes + indirektes diffuses Licht aller
