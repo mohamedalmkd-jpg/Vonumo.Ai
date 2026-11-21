@@ -36,11 +36,13 @@ export function Nav() {
             <span className="text-[18px] font-medium tracking-[0.06em]">VONUMO</span>
           </a>
           <nav aria-label="Kapitel" className="hidden md:block">
-            <ul className="flex items-center gap-8 text-[11px] font-medium uppercase tracking-[0.1em]">
+            <ul className="flex items-center gap-8 text-[14px]">
               {CHAPTER_LINKS.map((c) => (
                 <li key={c.k}>
-                  <button type="button" onClick={() => gotoChapter(c.k)} data-scramble-host className="py-2 uppercase text-mute transition-colors hover:text-fg">
-                    <Scramble text={c.label} hover onView={false} />
+                  <button type="button" onClick={() => gotoChapter(c.k)} data-navk={c.k} data-on={c.k === 0 ? "1" : "0"}
+                    className="group relative py-2 text-fg/60 transition-colors duration-300 hover:text-fg data-[on=1]:text-fg">
+                    {c.label}
+                    <span aria-hidden="true" className="absolute -bottom-0.5 left-0 h-px w-full origin-left scale-x-0 bg-fg transition-transform duration-500 [transition-timing-function:cubic-bezier(.16,1,.3,1)] group-data-[on=1]:scale-x-100" />
                   </button>
                 </li>
               ))}

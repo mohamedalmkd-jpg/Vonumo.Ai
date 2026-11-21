@@ -1,6 +1,18 @@
 # VONUMO AI — Toolchain inventory
 
-**Re-verified 2026-11-18** with real calls (not just installed packages). Cloud environment: **„Vonumo.Ai“** (personal), which allows `prod.spline.design`, `api.dev.runwayml.com`, `api.polyhaven.com` and `dl.polyhaven.org` in addition to the package registries.
+**Re-verified 2026-11-21** (Blender/Cycles, MCP list, GPU) and 2026-11-18 with real calls (not just installed packages). Cloud environment: **„Vonumo.Ai“** (personal), which allows `prod.spline.design`, `api.dev.runwayml.com`, `api.polyhaven.com` and `dl.polyhaven.org` in addition to the package registries.
+
+## Owner brief 2026-11-21 ("use all professional tools") – verified status
+| Technology | Status here | Evidence / reason | What we use instead |
+|---|---|---|---|
+| **Blender + Cycles** | ✅ in use | `bpy==5.3.0` (needs **Python 3.13**: `python3.13 -m venv … && pip install bpy==5.3.0`), Cycles CPU. `scripts/blender/bake_lighting.py` bakes the full lighting of the pavilion (4096², 128 spp) and denoises it with **Intel OpenImageDenoise 2.5** (bundled with bpy, filter `RT`/HDR; the `RTLightmap` weights are not in the bpy build) | – |
+| **Blender MCP** | ❌ not connected | No Blender MCP server is configured in this session (MCP list: Figma, Framer, Vercel, GitHub, Claude Docs, session tools). No owner computer is attached (`list_computer_folders` empty) | Blender is driven directly through its Python API (`bpy`), which is what a Blender MCP server does internally |
+| **Unreal Engine 5** | ❌ not available | No UE install, no GPU (`/dev/dri` missing, no `nvidia-smi`), Linux container without display; UE output (Pixel Streaming / video) would not run inside a website at 60–90 fps anyway | Real-time: three.js/R3F. Offline realism: Cycles bakes (same idea as UE Lightmass) |
+| **WebGPU** | ⏸ deliberately not used | three `WebGPURenderer` would require rewriting all custom GLSL (sky, terrain, post pass) and drei `MeshReflectorMaterial` in TSL; Safari/iOS support is still partial → risk for iPhone users | WebGL2 (works everywhere); quality comes from baked GI instead |
+| **HDRI + PBR** | ✅ | Poly Haven night HDRI (1k/2k EXR), PBR sets in `public/tex` | – |
+| **4K assets** | ✅ partly | Lightmap 4096² (desktop) / 2048² (mobile) | Textures stay 1–2k where the camera never comes close (GPU memory/fps) |
+| **Framer Motion** | ✅ | package `motion` (renamed Framer Motion), menu and UI states | – |
+| **Post-processing** | ✅ partly | Bloom (UnrealBloomPass), motion blur, vignette, grain in the hero pass. **AO:** baked in Cycles (better and free at runtime). **DoF:** not used – costs a full-screen pass and blurs the type over the scene | – |
 
 ## Core toolchain (owner brief, 2026-11-18)
 | Tool | Kind | Status | Verified by |
@@ -53,7 +65,7 @@
 | Post-processing | npm (three addons) | ✅ | three `EffectComposer` + `UnrealBloomPass`. `postprocessing`/`@react-three/postprocessing` ⏸ (available; not needed yet). |
 | WebGPU | runtime | ⏸ | Custom GLSL + drei WebGL-only materials would not run on `WebGPURenderer`. Revisit with a TSL rewrite. |
 | Poly Haven | assets | ✅ partial | 3 CC0 HDRIs via `@pmndrs/assets` → `public/hdri/`. polyhaven.com itself is blocked from this container: download 4K/8K HDRIs/PBR on your machine. |
-| Blender / Cycles | app | ❌ here | Not installable in this container. Render on a workstation → drop GLB/EXR/MP4 into `public/`. |
+| Blender / Cycles | Python module | ✅ | Headless via `bpy` 5.3 (Python 3.13), see table at the top. |
 | Spline | service | ⏳ | Needs a Spline account. Export as GLB (preferred) or `@splinetool/react-spline`. |
 
 ## D. Realistic images & video

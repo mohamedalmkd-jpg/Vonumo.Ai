@@ -13,13 +13,41 @@ import { pbrSet } from "./pbr";
  * Die Materialien werden hier per Slot-Name durch echte PBR-Materialien (Poly Haven) ersetzt.
  */
 const URL = "/models/pavilion/pavilion.glb";
+/** Feinabgleich Blender-Watt → Szenenhelligkeit (gegen die Referenz kalibriert). */
+const EXPOSURE = 1.0;
+
+/*
+ * Licht aus Blender Cycles (scripts/blender/bake_lighting.py): direktes + indirektes diffuses Licht aller
+ * Leuchten (LED-Kanten, Downlights, Vouten, blaue LED-Bänder, Mondlicht, Nachthimmel) auf UV1, mit Intel OIDN
+ * entrauscht. 8-bit-Kodierung: (E / scale)^(1/2.2) → hier sRGB + lightMapIntensity = scale · π.
+ * Prinzip „diffus gebacken, Glanz live“: die Live-Lichter liefern nur noch Spiegelungen/Glanzlichter auf dem
+ * Pavillon (direktes Diffuslicht wird im Shader ausgeblendet), damit nichts doppelt leuchtet.
+ */
+const LIGHTMAP = { desktop: "/models/pavilion/lightmap-4k.webp", mobile: "/models/pavilion/lightmap-2k.webp" };
+import LM from "../../../public/models/pavilion/lightmap.json";
+
+function bakedDiffuse<T extends THREE.MeshStandardMaterial>(m: T, lm: THREE.Texture, exposure: number) {
+  m.lightMap = lm;
+  m.lightMapIntensity = LM.scale * Math.PI * exposure;
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      "#include <lights_fragment_end>",
+      "#include <lights_fragment_end>\n  reflectedLight.directDiffuse *= 0.0; // diffuses Direktlicht kommt aus der Cycles-Lightmap",
+    );
+  };
+  m.customProgramCacheKey = () => "baked-diffuse";
+  return m;
+}
 
 export function PavilionModel({ mobile, marble }: { mobile: boolean; marble: THREE.Material }) {
   const { scene } = useGLTF(URL);
   const obj = useMemo(() => {
     const ao = new THREE.TextureLoader().load("/models/pavilion/ao.webp");
     ao.channel = 1; ao.flipY = false; ao.anisotropy = 8;
-    const withAo = <T extends THREE.MeshStandardMaterial>(m: T) => { m.aoMap = ao; m.aoMapIntensity = 1; return m; };
+    const lm = new THREE.TextureLoader().load(mobile ? LIGHTMAP.mobile : LIGHTMAP.desktop);
+    lm.channel = 1; lm.flipY = false; lm.colorSpace = THREE.SRGBColorSpace; lm.anisotropy = 8;
+    // AO nur noch für die Umgebungsspiegelung (Lightmap enthält die Verschattung bereits)
+    const withAo = <T extends THREE.MeshStandardMaterial>(m: T) => { m.aoMap = ao; m.aoMapIntensity = 0.6; return bakedDiffuse(m, lm, EXPOSURE); };
     const std = (p: THREE.MeshStandardMaterialParameters) => withAo(new THREE.MeshStandardMaterial(p));
     // Kachelgrößen in Metern (UV0 ist in Metern)
     const mats: Record<string, THREE.Material> = {

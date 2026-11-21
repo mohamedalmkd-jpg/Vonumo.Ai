@@ -12,20 +12,15 @@ import { CHAPTERS, chapterAt, flight } from "./three/flight";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
-/** Zeichen einzeln (für die Unschärfe-Enthüllung). Ganzer Text bleibt für Screenreader lesbar. */
-function Chars({ text }: { text: string }) {
+/**
+ * Eine Zeile hinter einer Maske: gleitet beim Kapitelwechsel von unten herein und nach oben hinaus.
+ * Nur transform/opacity (keine Filter) → läuft auf der GPU, ruckelt nicht neben der 3D-Szene.
+ */
+function Line({ text, className = "" }: { text: string; className?: string }) {
   return (
-    <>
-      <span className="sr-only">{text}</span>
-      <span aria-hidden="true">
-        {text.split(" ").map((w, i, a) => (
-          <span key={i} className="inline-block whitespace-nowrap">
-            {[...w].map((c, j) => <span key={j} data-ch className="inline-block">{c}</span>)}
-            {i < a.length - 1 && <span className="inline-block">&nbsp;</span>}
-          </span>
-        ))}
-      </span>
-    </>
+    <span className="block overflow-hidden pb-[0.1em] -mb-[0.1em]">
+      <span data-ln className={`block ${className}`}>{text}</span>
+    </span>
   );
 }
 
@@ -56,28 +51,40 @@ export function Hero() {
     let loaded = !!(window as unknown as { __vonumoLoaded?: boolean }).__vonumoLoaded;
     gsap.set(ch, { autoAlpha: 0 });
 
+    let mdir = 1, lastP = 0;
     const enter = (i: number) => {
       const c = ch[i];
       tls[i]?.kill();
       gsap.killTweensOf(c);
+      const q = gsap.utils.selector(c);
       gsap.set(c, { autoAlpha: 1 });
       const tl = gsap.timeline();
       tls[i] = tl;
-      if (reduce) return;
-      const q = gsap.utils.selector(c);
-      const up = { y: 14, opacity: 0, filter: "blur(6px)" };
-      const to = { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.9, ease: "power3.out" };
-      tl.fromTo(q("[data-eyebrow]"), up, to)
-        .fromTo(q("[data-ch]"), { opacity: 0, filter: "blur(10px)", x: -6 }, { opacity: 1, filter: "blur(0px)", x: 0, duration: 0.85, stagger: 0.025, ease: "power3.out" }, 0.1)
-        .fromTo(q("[data-line]"), { clipPath: "inset(100% 0 0 0)", opacity: 0 }, { clipPath: "inset(0% 0 0 0)", opacity: 1, duration: 1.1, stagger: 0.1, ease: "expo.out" }, 0.1)
-        .fromTo(q("[data-up]"), up, { ...to, stagger: 0.08 }, 0.4);
+      if (reduce) { gsap.set([q("[data-ln]"), q("[data-eyebrow]"), q("[data-up]")], { clearProps: "all" }); return; }
+      // Zeilen steigen aus ihrer Maske (rückwärts: von oben), Rest folgt ruhig – nur transform/opacity
+      tl.fromTo(q("[data-eyebrow]"), { y: 10 * mdir, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.7, ease: "power3.out" })
+        .fromTo(q("[data-ln]"), { yPercent: 112 * mdir, rotate: 2 * mdir }, { yPercent: 0, rotate: 0, duration: 1.05, stagger: 0.075, ease: "expo.out" }, 0.05)
+        .fromTo(q("[data-up]"), { y: 16 * mdir, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.8, stagger: 0.07, ease: "power3.out" }, 0.35);
     };
     const leave = (i: number) => {
       tls[i]?.kill();
-      gsap.to(ch[i], { autoAlpha: 0, duration: reduce ? 0 : 0.2, ease: "power2.out", overwrite: true });
+      const c = ch[i], q = gsap.utils.selector(c);
+      if (reduce) { gsap.set(c, { autoAlpha: 0 }); return; }
+      // in Scrollrichtung hinaus: vorwärts nach oben, rückwärts nach unten
+      const tl = gsap.timeline({ onComplete: () => { gsap.set(c, { autoAlpha: 0 }); } });
+      tls[i] = tl;
+      tl.to(q("[data-ln]"), { yPercent: -112 * mdir, duration: 0.38, stagger: 0.03, ease: "power2.in" }, 0)
+        .to([q("[data-eyebrow]"), q("[data-up]")], { autoAlpha: 0, y: -10 * mdir, duration: 0.25, ease: "power2.in" }, 0);
     };
+    const rail = el.querySelector<HTMLElement>("[data-rail]");
+    const navKeys = Array.from(document.querySelectorAll<HTMLElement>("[data-navk]"));
+    const cue = el.querySelector<HTMLElement>("[data-cue]");
     const sync = (p: number) => {
+      if (p !== lastP) mdir = p > lastP ? 1 : -1;
+      lastP = p;
       flight.p = p;
+      if (rail) rail.style.transform = `scaleY(${p})`;           // Fortschrittslinie: nur transform
+      if (cue) cue.style.opacity = p < 0.012 ? "" : "0";
       const next = chapterAt(p);
       // Navigation weicht während der Kamerafahrten
       if (next === -1 && p > CHAPTERS[0].to) root.dataset.immersive = ""; else delete root.dataset.immersive;
@@ -88,6 +95,7 @@ export function Hero() {
       current = next;
       flight.chapter = next;
       el.querySelectorAll<HTMLElement>("[data-dot]").forEach((d, k) => { d.dataset.on = k === next ? "1" : "0"; });
+      navKeys.forEach((d) => { d.dataset.on = Number(d.dataset.navk) === next ? "1" : "0"; });
     };
 
     const st = ScrollTrigger.create({ trigger: el, start: "top top", end: "bottom bottom", onUpdate: (s) => sync(s.progress) });
@@ -164,9 +172,9 @@ export function Hero() {
           <div className="absolute left-4 right-4 top-[11%] sm:left-6 md:top-[22%] md:max-w-[40rem]">
             <p data-eyebrow className={EYEBROW}>01 / VONUMO Studio</p>
             <h1 className="mt-4 text-[clamp(2.2rem,4.2vw,4.2rem)] font-light leading-[1.04] tracking-[-0.02em] text-fg/95">
-              <span className="block"><Chars text="Websites, Interfaces" /></span>
-              <span className="block"><Chars text="und KI-Systeme" /></span>
-              <span className="block font-semibold"><Chars text="mit Wirkung." /></span>
+              <Line text="Websites, Interfaces" />
+              <Line text="und KI-Systeme" />
+              <Line text="mit Wirkung." className="font-semibold" />
             </h1>
             <p data-up className="mt-4 max-w-[26rem] text-[13px] leading-relaxed text-fg/75 sm:mt-5 sm:text-[15px]">Das digitale Studio für Web Design, Software-Entwicklung und KI-Lösungen für ambitionierte Unternehmen.</p>
             <div data-up className="pointer-events-auto mt-5 flex flex-wrap gap-2 sm:mt-7">
@@ -186,8 +194,7 @@ export function Hero() {
         <div data-chapter className="invisible absolute inset-0 mx-auto max-w-[1400px] px-4 sm:px-6">
           <p data-eyebrow className={`${EYEBROW} absolute left-4 top-[11%] sm:left-6 md:top-[12%]`}>02 / Näher am Studio</p>
           <p className="absolute bottom-20 right-4 max-w-[19rem] border-l border-line-2 pl-5 text-[clamp(1.25rem,1.9vw,1.6rem)] font-light leading-snug text-fg sm:right-6 md:bottom-24">
-            <span className="sr-only">Ein Studio, das Strategie, Design und Technologie vereint.</span>
-            {["Ein Studio, das", "Strategie, Design und", "Technologie vereint."].map((l) => <span key={l} aria-hidden="true" data-line className="block">{l}</span>)}
+            {["Ein Studio, das", "Strategie, Design und", "Technologie vereint."].map((l) => <Line key={l} text={l} />)}
           </p>
         </div>
 
@@ -196,8 +203,8 @@ export function Hero() {
           <div className="absolute left-4 right-4 top-[11%] sm:left-6 md:top-[18%] md:max-w-[30rem]">
             <p data-eyebrow className={EYEBROW}>03 / Der Einblick</p>
             <h2 className={`mt-4 ${H2}`}>
-              <span className="block"><Chars text="Digitale Erlebnisse," /></span>
-              <span className="block"><Chars text="die Marken stärken." /></span>
+              <Line text="Digitale Erlebnisse," />
+              <Line text="die Marken stärken." />
             </h2>
             <p data-up className="mt-4 max-w-[24rem] text-[13px] leading-relaxed text-fg/75 sm:text-[15px]">Websites, Interfaces und KI-Lösungen, die nicht nur gut aussehen, sondern messbar Ergebnisse liefern.</p>
             <div data-up className="pointer-events-auto mt-6 flex flex-wrap gap-2">
@@ -216,9 +223,9 @@ export function Hero() {
         <div data-chapter className="invisible absolute inset-0 mx-auto max-w-[1400px] px-4 sm:px-6">
           <p data-eyebrow className={`${EYEBROW} absolute left-4 top-[11%] sm:left-6 md:top-[12%]`}>04 / Im Studio</p>
           <h2 className="absolute bottom-24 left-4 max-w-[26rem] text-[clamp(1.9rem,3.2vw,3rem)] font-light leading-[1.06] tracking-[-0.02em] text-fg sm:left-6 md:bottom-12">
-            <span className="block"><Chars text="Technologie," /></span>
-            <span className="block"><Chars text="Kreativität und KI" /></span>
-            <span className="block"><Chars text="unter einem Dach." /></span>
+            <Line text="Technologie," />
+            <Line text="Kreativität und KI" />
+            <Line text="unter einem Dach." />
           </h2>
           <p data-up className="absolute bottom-14 right-6 hidden max-w-[22rem] border-l border-line-2 pl-5 text-[13px] leading-relaxed text-fg/80 md:block">Ein interdisziplinäres Team aus Design, Entwicklung und KI – mit einem Ziel: digitale Produkte, die einen echten Unterschied machen.</p>
         </div>
@@ -228,9 +235,9 @@ export function Hero() {
           <div className="absolute left-4 right-4 top-[11%] sm:left-6 md:top-[16%] md:max-w-[26rem]">
             <p data-eyebrow className={EYEBROW}>05 / Unsere Expertise</p>
             <h2 className={`mt-4 ${H2}`}>
-              <span className="block"><Chars text="Von der Idee" /></span>
-              <span className="block"><Chars text="zum digitalen" /></span>
-              <span className="block"><Chars text="Produkt." /></span>
+              <Line text="Von der Idee" />
+              <Line text="zum digitalen" />
+              <Line text="Produkt." />
             </h2>
             <p data-up className="mt-4 hidden text-[13px] leading-relaxed text-fg/75 sm:block sm:text-[14px]">Wir konzipieren, gestalten und entwickeln hochwertige Websites, Plattformen und KI-Systeme – individuell, performant und zukunftssicher.</p>
             <ul data-up className="pointer-events-auto mt-6 hidden w-[17rem] space-y-2 md:block">
@@ -246,8 +253,8 @@ export function Hero() {
           <div className="absolute left-4 right-4 top-[11%] sm:left-6 md:top-[13%] md:max-w-[38rem]">
             <p data-eyebrow className={EYEBROW}>06 / Die Lösung</p>
             <h2 className={`mt-4 ${H2}`}>
-              <span className="block"><Chars text="Digitale Lösungen für" /></span>
-              <span className="block"><Chars text="ambitionierte Unternehmen." /></span>
+              <Line text="Digitale Lösungen für" />
+              <Line text="ambitionierte Unternehmen." />
             </h2>
             <p data-up className="mt-4 max-w-[30rem] text-[13px] leading-relaxed text-fg/75 sm:text-[14px]">Websites, Software, KI-Systeme und datengetriebene Plattformen – integriert, skalierbar und mit messbarem Impact.</p>
             <div data-up className="pointer-events-auto mt-6 flex flex-wrap gap-2">
@@ -264,13 +271,22 @@ export function Hero() {
         </div>
 
         <HeroHotspots />
-        {/* Kapitel-Anzeige – klickbar */}
-        <div className="pointer-events-auto absolute right-6 top-1/2 z-[6] hidden -translate-y-1/2 flex-col gap-0.5 md:flex" role="group" aria-label="Kapitel">
+        {/* Reiseleiste: füllt sich stufenlos mit dem Scrollen; Marken = Ruhepunkte der Kapitel (klickbar) */}
+        <div className="pointer-events-auto absolute right-7 top-1/2 z-[6] hidden h-[44vh] -translate-y-1/2 md:block" role="group" aria-label="Kapitel">
+          <span aria-hidden="true" className="absolute inset-y-0 right-[5px] w-px bg-white/15" />
+          <span aria-hidden="true" data-rail className="absolute inset-y-0 right-[5px] w-px origin-top scale-y-0 bg-fg" />
           {TITLES.map((t, k) => (
-            <button key={t} type="button" data-dot data-on={k === 0 ? "1" : "0"} aria-label={`Kapitel ${k + 1}: ${t}`} onClick={() => goto(k)} className="group grid h-6 w-6 place-items-center">
-              <span className="block h-2 w-2 border border-fg/60 transition-colors group-hover:border-fg group-data-[on=1]:bg-fg" />
+            <button key={t} type="button" data-dot data-on={k === 0 ? "1" : "0"} aria-label={`Kapitel ${k + 1}: ${t}`} onClick={() => goto(k)}
+              className="group absolute right-0 flex -translate-y-1/2 items-center gap-3" style={{ top: `${(k / (TITLES.length - 1)) * 100}%` }}>
+              <span className="whitespace-nowrap text-[12px] text-fg opacity-0 transition-[opacity,transform] duration-500 [transform:translateX(6px)] group-hover:opacity-70 group-hover:[transform:none] group-data-[on=1]:opacity-100 group-data-[on=1]:[transform:none]">{t}</span>
+              <span className="block h-[11px] w-[11px] rounded-full border border-white/40 bg-ink transition-[background-color,border-color,transform] duration-500 group-hover:border-fg group-data-[on=1]:scale-110 group-data-[on=1]:border-fg group-data-[on=1]:bg-fg" />
             </button>
           ))}
+        </div>
+        {/* Scroll-Hinweis, nur ganz am Anfang */}
+        <div data-cue aria-hidden="true" className="pointer-events-none absolute bottom-6 left-4 z-[6] flex flex-col items-start gap-2 text-[12px] text-fg/70 transition-opacity duration-700 md:bottom-10 md:left-auto md:right-24 md:items-center">
+          <span className="md:hidden">Scrollen</span><span className="hidden md:inline">Scrollen, um das Studio zu betreten</span>
+          <span className="relative block h-9 w-px overflow-hidden bg-white/15"><span className="absolute inset-x-0 top-0 block h-1/2 animate-[cue_1.8s_cubic-bezier(.65,0,.35,1)_infinite] bg-fg" /></span>
         </div>
       </div>
     </section>
