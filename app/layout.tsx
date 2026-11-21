@@ -7,6 +7,7 @@ import "./globals.css";
 import { SmoothScroll } from "./components/SmoothScroll";
 import { Cursor } from "./components/Cursor";
 import { Loader } from "./components/Loader";
+import { FpsMeter } from "./components/FpsMeter";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://vonumo-v2.vercel.app"),
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Loader />
         <SmoothScroll />
         <Cursor />
+        <FpsMeter />
         {children}
       </body>
     </html>
