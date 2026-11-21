@@ -71,11 +71,31 @@ const TERRAIN_FRAG_HEAD = `
     nx = vec3(nx.xy + n.zy, n.x); ny = vec3(ny.xy + n.xz, n.y); nz = vec3(nz.xy + n.xy, n.z);
     return normalize(nx.zyx * w.x + ny.xzy * w.y + nz.xyz * w.z);
   }`;
+/*
+ * Fernes Material (Gebirge, äußerer Boden): Punkt- und Spotlichter des Pavillons reichen max. 12 Einheiten weit,
+ * three.js rechnet sie aber trotzdem für jeden Pixel durch. Hier werden sie aus dem Shader entfernt –
+ * gleiches Bild, deutlich weniger Rechenarbeit auf großen Bildflächen (Gebirge füllt in Kap. 1–2 halb das Bild).
+ */
+// three.js setzt die Lichtanzahl erst nach onBeforeCompile per Textersetzung ein → hier die Schleifen
+// für Punkt- und Spotlichter im Licht-Chunk selbst auf 0 setzen (Mond, Gegenlicht, Himmel, HDRI bleiben)
+const FAR_LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace(/\bNUM_(POINT|SPOT)_LIGHTS\b/g, "0");
+function stripLocalLights(sh: { fragmentShader: string }) {
+  sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", FAR_LIGHTS);
+}
+function farMaterial(params: THREE.MeshStandardMaterialParameters) {
+  const m = new THREE.MeshStandardMaterial(params);
+  m.onBeforeCompile = stripLocalLights;
+  m.customProgramCacheKey = () => "far";
+  return m;
+}
+
 function terrainMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, envMapIntensity: 0.5 });
   const u = { tRock: { value: tex("rock_diff", { srgb: true }) }, tRockN: { value: tex("rock_nor") }, tSnow: { value: tex("snow_diff", { srgb: true }) }, tSnowN: { value: tex("snow_nor") } };
+  m.customProgramCacheKey = () => "terrain-far";
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
+    stripLocalLights(sh);
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", `#include <common>\n${TERRAIN_VERT_HEAD}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\nvSnow = snow; vWP = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);`);
@@ -213,6 +233,7 @@ function Plaza({ mobile }: { mobile: boolean }) {
   const t = useMemo(() => pbrSet("floor", ["nor", "rough"], [45, 45]), []);
   const [on, setOn] = useState(true);
   const mirror = useRef<THREE.Mesh>(null);
+  const outer = useMemo(() => farMaterial({ color: "#030407", roughness: 0.9 }), []);
   useFrame(() => {
     if (flight.visible !== on) setOn(flight.visible);
     // Spiegelung kostet einen zweiten Szenen-Durchlauf: im Innenraum ist der Vorplatz nicht im Bild → aus
@@ -229,7 +250,7 @@ function Plaza({ mobile }: { mobile: boolean }) {
             normalMap={t.normalMap} normalScale={new THREE.Vector2(0.18, 0.18)} roughnessMap={t.roughnessMap} roughness={0.18} metalness={0.55} color="#161a26" envMapIntensity={0.45} />
         )}
       </mesh>
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.02}><planeGeometry args={[600, 600]} /><meshStandardMaterial color="#030407" roughness={0.9} /></mesh>
+      <mesh rotation-x={-Math.PI / 2} position-y={-0.02} material={outer}><planeGeometry args={[600, 600]} /></mesh>
     </group>
   );
 }

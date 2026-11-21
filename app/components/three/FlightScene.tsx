@@ -168,6 +168,7 @@ function Flight() {
     return () => { gl.shadowMap.autoUpdate = prev; };
   }, [gl]);
   const frame = useRef(0);
+  const meshes = useRef(-1);
   const mat = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false,
     uniforms: { tMap: { value: null }, uBlur: { value: 0 }, uTime: { value: 0 }, uFade: { value: 0 }, uCenter: { value: new THREE.Vector2(0.5, 0.5) }, uAspect: { value: 1 } },
@@ -197,9 +198,19 @@ function Flight() {
   const capture = useMemo(isCapture, []);
   useFrame((state, dtRaw) => {
     const dt = Math.min(dtRaw, 1 / 20);
-    // Schattenkarte: in den ersten Sekunden öfter (Modelle laden nach), danach alle 30 Bilder
+    // Schattenkarte + Shader: Licht und Architektur stehen still. Früher wurde die Schattenkarte alle 30 Bilder
+    // neu gerendert (≈ 200 Draw Calls auf einen Schlag → sichtbarer Ruckler alle ~0,3 s). Jetzt nur, wenn neue
+    // Objekte geladen wurden; dann werden auch deren Shader vorab kompiliert (kein Hänger beim ersten Anblick).
     frame.current++;
-    if (frame.current % (frame.current < 240 ? 10 : 30) === 0) gl.shadowMap.needsUpdate = true;
+    if (frame.current % 15 === 0) {
+      let n = 0;
+      scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++; });
+      if (n !== meshes.current) {
+        meshes.current = n;
+        gl.shadowMap.needsUpdate = true;
+        gl.compileAsync(scene, cam).catch(() => {});
+      }
+    }
     // Bildzeit messen → Auflösung anpassen (alle ~0,6 s, sanft)
     if (!fixedDpr && flight.visible && dtRaw > 0 && dtRaw < 0.5) {
       perf.best = Math.min(perf.best * 1.002, dtRaw);          // kürzeste Bildzeit ≈ Takt des Displays

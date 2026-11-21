@@ -174,22 +174,42 @@ function drawBoot(x: CanvasRenderingContext2D, k: number) {
 
 const DRAW: Record<DemoKind, (x: CanvasRenderingContext2D, t: number) => void> = { code: drawCode, dash: drawDash, trade: drawTrade, ai: drawAI, wave: drawWave };
 
-/** Eine Bildschirmfläche: zeichnet nur, wenn der Hero sichtbar ist (≈20 Bilder/s); Material leuchtet mit dem Start. */
+/*
+ * Neu zeichnen kostet pro Bildschirm Canvas-Zeichnen + Textur-Upload (768×432) auf dem Haupt-Thread.
+ * Früher zeichneten alle 11 Bildschirme im selben Bild → periodischer Ruckler. Jetzt:
+ *  - höchstens SCREEN_BUDGET Bildschirme pro Bild (der Rest kommt in den nächsten Bildern dran),
+ *  - nur Bildschirme, die gerade wirklich gerendert werden (nicht außerhalb des Blickfelds).
+ */
+const SCREEN_BUDGET = 2;
+const budget = { key: -1, n: 0, frame: 0 };
+
+/** Eine Bildschirmfläche: zeichnet nur, wenn sie im Bild ist (6–20 Bilder/s); Material leuchtet mit dem Start. */
 export function useDemoScreen(kind: DemoKind, start: number, len = 0.03) {
   const st = useMemo(() => {
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     const x = c.getContext("2d")!;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: new THREE.Color(0, 0, 0) });
-    return { x, tex, mat, last: -1, boot: -1 };
+    const s = { x, tex, mat, last: -1, boot: -1, seen: -100 };
+    // wird nur aufgerufen, wenn ein Objekt mit diesem Material tatsächlich gezeichnet wird (nach Frustum-Culling)
+    mat.onBeforeRender = () => { s.seen = budget.frame; };
+    return s;
   }, []);
-  useFrame(() => {
+  useFrame((state) => {
     if (!flight.visible) return;
+    const key = state.clock.elapsedTime;
+    if (budget.key !== key) { budget.key = key; budget.n = 0; budget.frame++; }
     const b = bootAt(flight.p, start, len);
     const t = flight.time;
+    const visible = budget.frame - st.seen <= 2;
     // außen (Bildschirme klein hinter Glas) 6 Bilder/s, innen 20 Bilder/s
     const every = flight.p < 0.5 ? 0.16 : 0.05;
-    if (b === st.boot && (b === 0 || t - st.last < every)) return;
+    const bootChanged = b !== st.boot;
+    if (!bootChanged && (b === 0 || t - st.last < every)) return;
+    // nicht sichtbar → nichts zeichnen (Startzustand wird nachgeholt, sobald er ins Bild kommt; das erste Bild zählt als sichtbar)
+    if (!visible && st.boot !== -1) return;
+    if (budget.n >= SCREEN_BUDGET && !bootChanged) return;
+    budget.n++;
     st.boot = b; st.last = t;
     const x = st.x;
     if (b <= 0) { x.fillStyle = "#010103"; x.fillRect(0, 0, W, H); }
